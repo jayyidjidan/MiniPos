@@ -7,7 +7,21 @@ import { authenticate } from '../middleware/auth.js';
 const router = Router();
 const VALID_PAYMENT_MODES = new Set(['success', 'failed', 'slow']);
 
+function elapsedMs(start) {
+  return Number((Number(process.hrtime.bigint() - start) / 1e6).toFixed(2));
+}
+
 async function callPaymentService(orderId, amount, mode) {
+  const paymentStart = process.hrtime.bigint();
+  logger.info(
+    {
+      event: 'payment.requested',
+      order_id: orderId,
+      payment_mode: mode,
+    },
+    'Payment requested'
+  );
+
   try {
     const response = await fetch(`${config.paymentServiceUrl}/pay`, {
       method: 'POST',
@@ -17,14 +31,63 @@ async function callPaymentService(orderId, amount, mode) {
     });
 
     if (!response.ok) {
-      logger.warn({ orderId, paymentStatus: response.status }, 'Payment service returned non-OK status');
+      logger.warn(
+        {
+          event: 'payment.failed',
+          error_type: 'payment_service_error',
+          order_id: orderId,
+          payment_mode: mode,
+          payment_status: 'failed',
+          http_status: response.status,
+          duration_ms: elapsedMs(paymentStart),
+        },
+        'Payment service returned non-OK status'
+      );
       return { status: 'failed' };
     }
 
     const body = await response.json();
-    return { status: body?.status === 'success' ? 'success' : 'failed' };
+    const paymentStatus = body?.status === 'success' ? 'success' : 'failed';
+
+    if (paymentStatus === 'success') {
+      logger.info(
+        {
+          event: 'payment.completed',
+          order_id: orderId,
+          payment_mode: mode,
+          payment_status: paymentStatus,
+          duration_ms: elapsedMs(paymentStart),
+        },
+        'Payment completed'
+      );
+    } else {
+      logger.warn(
+        {
+          event: 'payment.failed',
+          order_id: orderId,
+          payment_mode: mode,
+          payment_status: paymentStatus,
+          duration_ms: elapsedMs(paymentStart),
+        },
+        'Payment failed'
+      );
+    }
+
+    return { status: paymentStatus };
   } catch (err) {
-    logger.warn({ orderId, err: err.message }, 'Payment service call failed or timed out');
+    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    logger.error(
+      {
+        event: 'payment.failed',
+        error_type: isTimeout ? 'payment_timeout' : 'payment_service_error',
+        order_id: orderId,
+        payment_mode: mode,
+        payment_status: 'failed',
+        duration_ms: elapsedMs(paymentStart),
+        err,
+      },
+      isTimeout ? 'Payment service request timed out' : 'Payment service call failed'
+    );
     return { status: 'failed' };
   }
 }
@@ -58,7 +121,16 @@ router.post('/', authenticate, async (req, res, next) => {
   }
 
   const productIds = Array.from(aggregated.keys());
+  const checkoutStart = process.hrtime.bigint();
   let order;
+
+  logger.info(
+    {
+      event: 'checkout.started',
+      payment_mode: paymentMode,
+    },
+    'Checkout started'
+  );
 
   try {
     const productResult = await pool.query(
@@ -110,6 +182,16 @@ router.post('/', authenticate, async (req, res, next) => {
         );
       }
       await client.query('COMMIT');
+      logger.info(
+        {
+          event: 'order.created',
+          order_id: order.id,
+          payment_mode: paymentMode,
+          payment_status: order.status,
+          duration_ms: elapsedMs(checkoutStart),
+        },
+        'Order created'
+      );
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
@@ -136,6 +218,16 @@ router.post('/', authenticate, async (req, res, next) => {
           if (stockUpdate.rowCount === 0) {
             await txClient.query('ROLLBACK');
             await pool.query(`UPDATE orders SET status = 'failed' WHERE id = $1`, [order.id]);
+            logger.warn(
+              {
+                event: 'checkout.completed',
+                order_id: order.id,
+                payment_mode: paymentMode,
+                payment_status: 'failed',
+                duration_ms: elapsedMs(checkoutStart),
+              },
+              'Checkout failed due to insufficient stock'
+            );
             return res.status(409).json({
               error: {
                 code: 'INSUFFICIENT_STOCK',
@@ -165,6 +257,17 @@ router.post('/', authenticate, async (req, res, next) => {
       order = failedUpdate.rows[0];
     }
 
+    logger.info(
+      {
+        event: 'checkout.completed',
+        order_id: order.id,
+        payment_mode: paymentMode,
+        payment_status: order.status,
+        duration_ms: elapsedMs(checkoutStart),
+      },
+      'Checkout completed'
+    );
+
     return res.status(201).json({
       order: {
         ...order,
@@ -173,6 +276,9 @@ router.post('/', authenticate, async (req, res, next) => {
       status: order.status,
     });
   } catch (err) {
+    if (order?.id && err && typeof err === 'object') {
+      err.orderId = order.id;
+    }
     return next(err);
   }
 });
