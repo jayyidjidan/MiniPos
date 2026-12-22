@@ -126,9 +126,8 @@ export function AppShell({ children }) {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-surface-canvas md:p-5 lg:p-6">
-      <div className="max-w-[1440px] mx-auto bg-surface-25 md:rounded-xl md:shadow-window min-h-[100dvh] md:min-h-[calc(100dvh-3rem)] flex flex-col">
-        <header className="sticky top-0 z-30 bg-surface-25/95 border-b border-surface-150 md:border-b-0 px-4 py-3 md:px-6 md:py-4 flex items-center gap-3">
+    <div className="min-h-[100dvh] w-full bg-surface-25 flex flex-col">
+      <header className="sticky top-0 z-30 w-full bg-surface-0 border-b border-surface-150 px-4 py-3 md:px-6 md:py-3.5 flex items-center gap-3">
           <button
             ref={menuBtnRef}
             type="button"
@@ -191,35 +190,34 @@ export function AppShell({ children }) {
               </Link>
             </div>
           )}
-        </header>
+      </header>
 
-        <div className="flex-1 flex flex-col lg:grid lg:grid-cols-[210px_minmax(0,1fr)] gap-5 lg:gap-6 px-3 pt-3 pb-24 sm:px-4 md:px-6 md:pb-6">
-          <aside
-            aria-label="Navigasi utama"
-            className="hidden lg:flex flex-col justify-between p-4 bg-surface-0 rounded-xl border border-surface-150 self-start sticky top-6"
-          >
-            <SidebarLinks
-              isAuthenticated={isAuthenticated}
-              isAdmin={isAdmin}
-              totalItems={totalItems}
-            />
-            {!isAuthenticated && (
-              <div className="mt-6 pt-5 border-t border-surface-150 text-xs text-ink-secondary leading-relaxed">
-                Masuk untuk menambahkan barang ke keranjang dan melihat riwayat pesanan.
-              </div>
-            )}
-          </aside>
+      <div className="flex-1 w-full flex flex-col lg:grid lg:grid-cols-[232px_minmax(0,1fr)] gap-4 lg:gap-6 px-3 pt-4 pb-24 sm:px-4 md:px-6 md:pb-6">
+        <aside
+          aria-label="Navigasi utama"
+          className="hidden lg:flex flex-col justify-between p-4 bg-surface-0 rounded-xl border border-surface-150 self-start sticky top-20"
+        >
+          <SidebarLinks
+            isAuthenticated={isAuthenticated}
+            isAdmin={isAdmin}
+            totalItems={totalItems}
+          />
+          {!isAuthenticated && (
+            <div className="mt-6 pt-5 border-t border-surface-150 text-xs text-ink-secondary leading-relaxed">
+              Masuk untuk menambahkan barang ke keranjang dan melihat riwayat pesanan.
+            </div>
+          )}
+        </aside>
 
-          <main className="min-w-0 flex-1 bg-surface-0 rounded-xl border border-surface-150 p-4 sm:p-5 md:p-6">
-            {children}
-          </main>
-        </div>
-
-        <footer className="hidden md:flex items-center justify-between px-6 pb-5 text-xs text-ink-secondary">
-          <span>MiniPos, demo toko online dan pembayaran tiruan</span>
-          <span>Harga dalam Rupiah (IDR)</span>
-        </footer>
+        <main className="min-w-0 flex-1 bg-surface-0 rounded-xl border border-surface-150 p-4 sm:p-5 md:p-6">
+          {children}
+        </main>
       </div>
+
+      <footer className="hidden md:flex w-full items-center justify-between px-6 py-4 border-t border-surface-150 bg-surface-0 text-xs text-ink-secondary">
+        <span>MiniPos, demo toko online dan pembayaran tiruan</span>
+        <span>Harga dalam Rupiah (IDR)</span>
+      </footer>
 
       {drawerOpen && (
         <div
