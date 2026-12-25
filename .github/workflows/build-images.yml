@@ -51,6 +51,10 @@ jobs:
         with:
           context: ${{ matrix.context }}
           push: true
+          build-args: |
+            VITE_DATADOG_APPLICATION_ID=${{ secrets.VITE_DATADOG_APPLICATION_ID }}
+            VITE_DATADOG_CLIENT_TOKEN=${{ secrets.VITE_DATADOG_CLIENT_TOKEN }}
+            VITE_DATADOG_REMOTE_CONFIGURATION_ID=${{ secrets.VITE_DATADOG_REMOTE_CONFIGURATION_ID }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/minipos-${{ matrix.service }}:latest
             ghcr.io/${{ github.repository_owner }}/minipos-${{ matrix.service }}:${{ github.sha }}
