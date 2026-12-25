@@ -14,6 +14,10 @@ if (applicationId && clientToken) {
     service: 'minipos-frontend',
     env: 'lab',
     version: '1.0.0',
+    
+    allowedTracingUrls: [
+      'http://72.155.73.39',
+    ],	
 
     sessionSampleRate: 100,
     sessionReplaySampleRate: 20,
