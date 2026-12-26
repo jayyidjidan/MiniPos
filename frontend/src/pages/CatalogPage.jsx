@@ -7,6 +7,7 @@ import { ProductCard } from '../components/ProductCard';
 import { CartPanel } from '../components/CartPanel';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
 import { SearchIcon } from '../components/Icons';
+import { datadogRum } from '@datadog/browser-rum';
 
 const PAGE_SIZE = 12;
 
@@ -34,6 +35,21 @@ export function CatalogPage() {
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setError('');
+
+    const operationName = 'load_products';
+    const operationKey = `products-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const operationOptions = {
+      operationKey,
+      context: {
+        page,
+        search_query: Boolean(searchQuery),
+      },
+    };
+
+    datadogRum.startOperation(operationName, operationOptions);
+
     try {
       const params = new URLSearchParams({ page: String(page) });
       if (searchQuery) params.set('search', searchQuery);
@@ -41,7 +57,9 @@ export function CatalogPage() {
       setProducts(data.data || []);
       setTotal(Number(data.total) || 0);
       syncWithCatalog(data.data || []);
+      datadogRum.succeedOperation(operationName, operationOptions);
     } catch (err) {
+      datadogRum.failOperation(operationName, 'error', operationOptions);
       setError(err.message);
     } finally {
       setLoading(false);
