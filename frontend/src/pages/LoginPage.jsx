@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { datadogRum } from '@datadog/browser-rum';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -17,10 +18,21 @@ export function LoginPage() {
     event.preventDefault();
     setError('');
     setSubmitting(true);
+
+    const operationName = 'user_login';
+    const operationKey = `login-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const operationOptions = { operationKey };
+
+    datadogRum.startOperation(operationName, operationOptions);
+
     try {
       await login(email.trim(), password);
+      datadogRum.succeedOperation(operationName, operationOptions);
       navigate(redirectTo, { replace: true });
     } catch (err) {
+      datadogRum.failOperation(operationName, 'error', operationOptions);
       setError(err.message);
     } finally {
       setSubmitting(false);
