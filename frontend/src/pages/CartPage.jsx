@@ -6,6 +6,7 @@ import { formatRupiah } from '../lib/format';
 import { EmptyState } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
 import { CheckCircleIcon, ClockIcon, XCircleIcon } from '../components/Icons';
+import { datadogRum } from '@datadog/browser-rum';
 
 const PAYMENT_MODES = [
   { id: 'success', label: 'Sukses', hint: 'Langsung lunas dan stok berkurang', Icon: CheckCircleIcon },
@@ -23,30 +24,56 @@ export function CartPage() {
   const selectedModeMeta = PAYMENT_MODES.find((m) => m.id === paymentMode) || PAYMENT_MODES[0];
 
   async function handleCheckout() {
-    if (items.length === 0 || submitting) return;
-    setError('');
-    setLastOrder(null);
-    setSubmitting(true);
+  if (items.length === 0 || submitting) return;
 
-    try {
-      const payload = {
-        items: items.map((item) => ({ productId: item.productId, qty: item.qty })),
-        paymentMode,
-      };
-      const result = await apiFetch('/api/orders', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      setLastOrder(result.order);
-      if (result.status === 'paid') {
-        clearCart();
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
+  const operationName = 'complete_transaction';
+  const operationKey = `checkout-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+
+  const operationOptions = {
+    operationKey,
+    context: {
+      payment_mode: paymentMode,
+      item_count: items.length,
+    },
+  };
+
+  datadogRum.startOperation(operationName, operationOptions);
+
+  setError('');
+  setLastOrder(null);
+  setSubmitting(true);
+
+  try {
+    const payload = {
+      items: items.map((item) => ({
+        productId: item.productId,
+        qty: item.qty,
+      })),
+      paymentMode,
+    };
+
+    const result = await apiFetch('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+
+    setLastOrder(result.order);
+
+    if (result.status === 'paid') {
+      datadogRum.succeedOperation(operationName, operationOptions);
+      clearCart();
+    } else {
+      datadogRum.failOperation(operationName, 'other', operationOptions);
     }
+  } catch (err) {
+    datadogRum.failOperation(operationName, 'error', operationOptions);
+    setError(err.message);
+  } finally {
+    setSubmitting(false);
   }
+}
 
   return (
     <section aria-labelledby="cart-heading">
