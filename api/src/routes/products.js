@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { pool } from '../db/index.js';
+import { logger } from '../logger.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
@@ -98,7 +99,19 @@ router.post('/', authenticate, requireAdmin, async (req, res, next) => {
       [name, description, price, stock, imageUrl]
     );
 
-    return res.status(201).json({ product: result.rows[0] });
+    const product = result.rows[0];
+
+    logger.info({
+      event: 'product.created',
+      product_id: product.id,
+      product_name: product.name,
+      price: product.price,
+      stock: product.stock,
+      created_by_id: req.user.id,
+      created_by_role: req.user.role,
+    }, 'Product created');
+
+    return res.status(201).json({ product });
   } catch (err) {
     return next(err);
   }
